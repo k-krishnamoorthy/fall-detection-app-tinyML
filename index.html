@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Fall Detection Monitor</title>
+    <style>
+        body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; text-align: center; padding: 30px; background: #121212; color: #ffffff; }
+        #status { font-size: 1.1em; color: #888; margin: 15px 0; }
+        button { padding: 20px 40px; font-size: 18px; cursor: pointer; border-radius: 12px; border: none; background: #007bff; color: white; transition: 0.3s; }
+        button:hover { background: #0056b3; }
+        #alertBox { display: none; padding: 25px; margin-top: 25px; background: #cf0000; border-radius: 15px; border: 2px solid white; }
+        input { padding: 12px; width: 70%; font-size: 16px; border-radius: 5px; border: none; margin-bottom: 20px; }
+    </style>
+</head>
+<body>
+    <h1>Fall Detection System</h1>
+    <input type="tel" id="phoneNum" placeholder="Emergency Number (e.g., +49...)">
+    <br>
+    <button id="connectBtn">Connect to Arduino</button>
+    <p id="status">Status: Disconnected</p>
+    
+    <div id="alertBox">
+        <h2 style="margin-top:0;">⚠️ FALL DETECTED!</h2>
+        <p>Location: <span id="gps">Fetching GPS...</span></p>
+        <a id="msgLink" href="#" style="color: white; font-weight: bold; font-size: 1.3em; text-decoration: underline;">CLICK HERE TO SEND SMS</a>
+    </div>
+
+    <script>
+        const phoneInput = document.getElementById('phoneNum');
+        const alertBox = document.getElementById('alertBox');
+        const gpsSpan = document.getElementById('gps');
+        const msgLink = document.getElementById('msgLink');
+
+        const SERVICE_UUID = '00005321-0000-1000-8000-00805f9b34fb';
+        const CHAR_UUID = '00000001-0000-1000-8000-00805f9b34fb';
+
+        document.getElementById('connectBtn').onclick = async () => {
+            try {
+                const device = await navigator.bluetooth.requestDevice({
+                    filters: [{ services: [SERVICE_UUID] }]
+                });
+                const server = await device.gatt.connect();
+                const service = await server.getPrimaryService(SERVICE_UUID);
+                const char = await service.getCharacteristic(CHAR_UUID);
+                
+                document.getElementById('status').innerText = "Status: Monitoring...";
+                await char.startNotifications();
+
+                char.addEventListener('characteristicvaluechanged', (event) => {
+                    if (event.target.value.getUint8(0) === 1) triggerEmergency();
+                });
+            } catch (err) { document.getElementById('status').innerText = "Error: " + err; }
+        };
+
+        function triggerEmergency() {
+            alertBox.style.display = 'block';
+            navigator.geolocation.getCurrentPosition((pos) => {
+                const lat = pos.coords.latitude.toFixed(6);
+                const lon = pos.coords.longitude.toFixed(6);
+                gpsSpan.innerText = `${lat}, ${lon}`;
+                
+                const phone = phoneInput.value || "";
+                const mapUrl = `https://www.google.com/maps/search/?api=1&query=lat,lon${lat},${lon}`;
+                const msg = `EMERGENCY: Fall detected! My location: ${mapUrl}`;
+                
+                msgLink.href = `sms:${phone}?&body=${encodeURIComponent(msg)}`;
+                msgLink.style.display = 'block';
+            }, (err) => { gpsSpan.innerText = "GPS Error: " + err.message; }, { enableHighAccuracy: true });
+        }
+    </script>
+</body>
+</html>
